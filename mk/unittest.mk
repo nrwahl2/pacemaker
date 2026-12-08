@@ -31,6 +31,7 @@ AM_TESTS_ENVIRONMENT += PCMK_CTS_CLI_DIR=$(top_srcdir)/cts/cli
 AM_TESTS_ENVIRONMENT += PCMK_schema_directory=$(top_builddir)/xml
 
 LOG_DRIVER = env AM_TAP_AWK='$(AWK)' $(SHELL) $(top_srcdir)/tests/tap-driver.sh
+LOG_COMPILER = libtool --mode=execute $(PCMK__VALGRIND_EXEC) --error-exitcode=1
 CLEANFILES = *.log *.trs
 
 # check_PROGRAMS should be set in the Makefile.am that includes this file
