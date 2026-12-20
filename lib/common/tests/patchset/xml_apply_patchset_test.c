@@ -58,6 +58,31 @@
 
 /*!
  * \internal
+ * \brief Create a \c PCMK_XE_NVPAIR element
+ *
+ * \param[in,out] parent  Parent of newly created element
+ * \param[in]     id      Value for element's \c PCMK_XA_ID attribute
+ * \param[in]     name    Value for element's \c PCMK_XA_NAME attribute
+ * \param[in]     value   Value for element's \c PCMK_XA_VALUE attribute
+ *
+ * \return Newly allocated \c PCMK_XE_NVPAIR element with the given attributes
+ *
+ * \note The caller is responsible for freeing the return value using
+ *       \c pcmk__xml_free().
+ */
+static xmlNode *
+new_nvpair(xmlNode *parent, const char *id, const char *name, const char *value)
+{
+    xmlNode *nvpair = pcmk__xe_create(parent, PCMK_XE_NVPAIR);
+
+    pcmk__xe_set(nvpair, PCMK_XA_ID, id);
+    pcmk__xe_set(nvpair, PCMK_XA_NAME, name);
+    pcmk__xe_set(nvpair, PCMK_XA_VALUE, value);
+    return nvpair;
+}
+
+/*!
+ * \internal
  * \brief Create a \c PCMK_XE_CHANGE element
  *
  * \param[in,out] parent     Parent of newly created element
@@ -80,6 +105,31 @@ new_change(xmlNode *parent, const char *operation, const char *path,
     pcmk__xe_set(change, PCMK_XA_PATH, path);
     pcmk__xe_set(change, PCMK_XE_POSITION, position);
     return change;
+}
+
+/*!
+ * \internal
+ * \brief Create a \c PCMK_XE_CHANGE element for a create change
+ *
+ * \param[in,out] parent    Parent of newly created element
+ * \param[in]     path      Simplified XPath expression matching the parent node
+ *                          whose child to create (see \c pcmk__element_xpath()
+ *                          and \c search_v2_xpath())
+ * \param[in]     position  Position of newly created child among its siblings
+ *                          after the patchset has been fully applied. To be
+ *                          valid, this should be a string representation of an
+ *                          integer in the range <tt>[0, INT_MAX]</tt>.
+ *
+ * \return Newly allocated \c PCMK_XE_CHANGE element with operation
+ *         \c PCMK_VALUE_CREATE and the given path and position
+ *
+ * \note The caller is responsible for freeing the return value using
+ *       \c pcmk__xml_free().
+ */
+static inline xmlNode *
+new_create_change(xmlNode *parent, const char *path, const char *position)
+{
+    return new_change(parent, PCMK_VALUE_CREATE, path, position);
 }
 
 /*!
@@ -190,8 +240,14 @@ set_version_attrs(xmlNode *xml, const char *admin_epoch, const char *epoch,
 #define ATTR_VALUE(attr) attr "-value"
 
 // Op defaults meta-attribute base names
+#define ATTR0 "attr0"
 #define ATTR1 "attr1"
 #define ATTR2 "attr2"
+#define ATTR3 "attr3"
+
+// Comment contents
+#define COMMENT1_CONTENT "comment1 content"
+#define COMMENT2_CONTENT "comment2 content"
 
 
 /*
@@ -298,6 +354,12 @@ set_version_attrs(xmlNode *xml, const char *admin_epoch, const char *epoch,
 
 /*
  * Tests
+ *
+ * XPath matching uses the same mechanism (search_v2_xpath()) for all four types
+ * of change. For simplicity, we will test the matching via tests of delete
+ * changes. We won't duplicate the test cases for various traits of an XPath
+ * expression (for example, with or without an ID predicate) except where it
+ * changes the expected return code or result XML.
  */
 
 /*!
@@ -354,6 +416,107 @@ empty_patchset(void **state)
     xmlNode *patchset = new_patchset("2");
 
     assert_apply_patchset(patchset, pcmk_ok, ORIG_CIB);
+    pcmk__xml_free(patchset);
+}
+
+/* Relative to ORIG_CIB, the following have been created:
+ * - PCMK_XE_NVPAIR with ID OP_DEFAULTS_META_ATTR_ID(ATTR0)
+ * - Comment with content COMMENT1_CONTENT
+ * - PCMK_XE_NVPAIR with ID OP_DEFAULTS_META_ATTR_ID(ATTR3)
+ * - Comment with content COMMENT2_CONTENT
+ */
+#define CREATE_VALID_RESULT                                                 \
+    "<" PCMK_XE_CIB                                                         \
+    " " PCMK_XA_ADMIN_EPOCH "='2'"                                          \
+    " " PCMK_XA_EPOCH "='4'"                                                \
+    " " PCMK_XA_NUM_UPDATES "='6'>"                                         \
+        "<" PCMK_XE_CONFIGURATION ">"                                       \
+            "<" PCMK_XE_CRM_CONFIG "/>"                                     \
+            "<" PCMK_XE_NODES "/>"                                          \
+            "<" PCMK_XE_RESOURCES "/>"                                      \
+            "<" PCMK_XE_CONSTRAINTS "/>"                                    \
+            "<" PCMK_XE_RSC_DEFAULTS "/>"                                   \
+            "<" PCMK_XE_OP_DEFAULTS ">"                                     \
+                "<" PCMK_XE_META_ATTRIBUTES                                 \
+                " " PCMK_XA_ID "='" OP_DEFAULTS_META "'"                    \
+                ">"                                                         \
+                    "<" PCMK_XE_NVPAIR                                      \
+                    " " PCMK_XA_ID "='" OP_DEFAULTS_META_ATTR_ID(ATTR0) "'" \
+                    " " PCMK_XA_NAME "='" ATTR_NAME(ATTR0) "'"              \
+                    " " PCMK_XA_VALUE "='" ATTR_VALUE(ATTR0) "'"            \
+                    "/>"                                                    \
+                    "<" PCMK_XE_NVPAIR                                      \
+                    " " PCMK_XA_ID "='" OP_DEFAULTS_META_ATTR_ID(ATTR1) "'" \
+                    " " PCMK_XA_NAME "='" ATTR_NAME(ATTR1) "'"              \
+                    " " PCMK_XA_VALUE "='" ATTR_VALUE(ATTR1) "'"            \
+                    "/>"                                                    \
+                    "<!--" COMMENT1_CONTENT "-->"                           \
+                    "<" PCMK_XE_NVPAIR                                      \
+                    " " PCMK_XA_ID "='" OP_DEFAULTS_META_ATTR_ID(ATTR2) "'" \
+                    " " PCMK_XA_NAME "='" ATTR_NAME(ATTR2) "'"              \
+                    " " PCMK_XA_VALUE "='" ATTR_VALUE(ATTR2) "'"            \
+                    "/>"                                                    \
+                    "<" PCMK_XE_NVPAIR                                      \
+                    " " PCMK_XA_ID "='" OP_DEFAULTS_META_ATTR_ID(ATTR3) "'" \
+                    " " PCMK_XA_NAME "='" ATTR_NAME(ATTR3) "'"              \
+                    " " PCMK_XA_VALUE "='" ATTR_VALUE(ATTR3) "'"            \
+                    "/>"                                                    \
+                    "<!--" COMMENT2_CONTENT "-->"                           \
+                "</" PCMK_XE_META_ATTRIBUTES ">"                            \
+            "</" PCMK_XE_OP_DEFAULTS ">"                                    \
+        "</" PCMK_XE_CONFIGURATION ">"                                      \
+        "<" PCMK_XE_STATUS "/>"                                             \
+    "</" PCMK_XE_CIB ">"
+
+/*!
+ * \internal
+ * \brief Apply a valid patchset with multiple create changes
+ *
+ * This patchset consists of four valid create changes.
+ *
+ * A separate test of a single create change does not seem beneficial. This
+ * patchset tests the following:
+ * - Creation of elements and comments works correctly.
+ * - Multiple creations work correctly together.
+ * - Position attributes work correctly.
+ * - Order of create changes within a patchset doesn't matter.
+ *
+ * The creations are arranged in jumbled order in the patchset, so this tests
+ * that they still end up in the correct positions. If each new child were
+ * placed immediately upon creation, based on the positions of the currently
+ * existing siblings, the final result would be incorrect. A child's position
+ * attribute specifies its final position among its siblings after all of the
+ * patchset's changes have been applied.
+ *
+ * \param[in] state  Ignored
+ */
+static void
+create_valid(void **state)
+{
+    xmlNode *patchset = new_patchset("2");
+    xmlNode *change = NULL;
+    xmlNode *comment = NULL;
+
+    // ATTR1 ends up in position 1, and ATTR2 ends up in position 3
+
+    change = new_create_change(patchset, OP_DEFAULTS_META_XPATH, "4");
+    new_nvpair(change, OP_DEFAULTS_META_ATTR_ID(ATTR3), ATTR_NAME(ATTR3),
+               ATTR_VALUE(ATTR3));
+
+    change = new_create_change(patchset, OP_DEFAULTS_META_XPATH, "5");
+    comment = pcmk__xc_create(change->doc, COMMENT2_CONTENT);
+    xmlAddChild(change, comment);
+
+    change = new_create_change(patchset, OP_DEFAULTS_META_XPATH, "2");
+    comment = pcmk__xc_create(change->doc, COMMENT1_CONTENT);
+    xmlAddChild(change, comment);
+
+    change = new_create_change(patchset, OP_DEFAULTS_META_XPATH, "0");
+    new_nvpair(change, OP_DEFAULTS_META_ATTR_ID(ATTR0), ATTR_NAME(ATTR0),
+               ATTR_VALUE(ATTR0));
+
+    assert_apply_patchset(patchset, pcmk_ok, CREATE_VALID_RESULT);
+
     pcmk__xml_free(patchset);
 }
 
@@ -1004,6 +1167,7 @@ PCMK__UNIT_TEST(pcmk__xml_test_setup_group, pcmk__xml_test_teardown_group,
                 cmocka_unit_test(null_cib),
                 cmocka_unit_test(null_patchset),
                 cmocka_unit_test(empty_patchset),
+                cmocka_unit_test(create_valid),
                 cmocka_unit_test(delete_valid_without_id),
                 cmocka_unit_test(delete_valid_with_id),
                 cmocka_unit_test(delete_ambiguous),
