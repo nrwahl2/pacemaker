@@ -495,6 +495,35 @@ delete_ambiguous(void **state)
 
 /*!
  * \internal
+ * \brief Apply a valid patchset that deletes a nonexistent element
+ *
+ * Deleting a nonexistent element succeeds and has no effect.
+ *
+ * \param[in] state  Ignored
+ */
+static void
+delete_nonexistent(void **state)
+{
+    xmlNode *patchset = new_patchset("2");
+    xmlNode *change = NULL;
+
+    // Deletes nonexistent element without ID
+    change = new_delete_change(patchset,
+                               OP_DEFAULTS_META_XPATH "/fake_element");
+    assert_apply_patchset(patchset, pcmk_ok, ORIG_CIB);
+    pcmk__xml_free(change);
+
+    // Deletes nonexistent element with ID
+    new_delete_change(patchset,
+                      OP_DEFAULTS_META_XPATH "/fake_element"
+                      "[@" PCMK_XA_ID "='fake_id']");
+    assert_apply_patchset(patchset, pcmk_ok, ORIG_CIB);
+
+    pcmk__xml_free(patchset);
+}
+
+/*!
+ * \internal
  * \brief Apply a patchset with an invalid format
  *
  * Applying a patchset whose \c PCMK_XA_FORMAT attribute is missing, is
@@ -839,6 +868,7 @@ PCMK__UNIT_TEST(pcmk__xml_test_setup_group, pcmk__xml_test_teardown_group,
                 cmocka_unit_test(delete_valid_without_id),
                 cmocka_unit_test(delete_valid_with_id),
                 cmocka_unit_test(delete_ambiguous),
+                cmocka_unit_test(delete_nonexistent),
                 cmocka_unit_test(invalid_format),
                 cmocka_unit_test(valid_source_version),
                 cmocka_unit_test(valid_target_version),
