@@ -547,6 +547,122 @@ delete_nonexistent(void **state)
 
 /*!
  * \internal
+ * \brief Apply a patchset whose delete change has a malformed path
+ *
+ * We support only a simplified XPath syntax -- see \c pcmk__element_xpath() and
+ * \c search_v2_xpath(). If a path contains anything other than absolute path
+ * steps with optional simple predicates that check the \c PCMK_XA_ID attribute
+ * for equality, the delete change should have no effect. In other words, valid
+ * paths must consist of one or more steps of the following form:
+ *
+ * <tt>"/" NAME ["[@id='" ID "']"]</tt>
+ *
+ * It's not practical to test every piece of valid XPath syntax to determine
+ * whether it's supported. We'll just test relative paths, abbreviated absolute
+ * paths, a non-ID equality predicate.
+ *
+ * A delete change whose path matches nothing, matches the entire document, or
+ * matches the root element should have no effect.
+ *
+ * \param[in] state  Ignored
+ *
+ * \todo Consider making \c search_v2_xpath() library-private and testing it
+ * separately.
+ */
+static void
+delete_malformed_path(void **state)
+{
+    xmlNode *patchset = new_patchset("2");
+    xmlNode *change = NULL;
+    xmlNode *cib = NULL;
+
+    /* Deletes the NULL path (no match).
+     *
+     * @FIXME This triggers a CRM_CHECK() failure in search_v2_xpath().
+     */
+    change = new_delete_change(patchset, NULL);
+    assert_apply_patchset(patchset, pcmk_ok, ORIG_CIB);
+    pcmk__xml_free(change);
+
+    // Deletes the empty path (no match)
+    change = new_delete_change(patchset, "");
+    assert_apply_patchset(patchset, pcmk_ok, ORIG_CIB);
+    pcmk__xml_free(change);
+
+    // Deletes the document (no match)
+    change = new_delete_change(patchset, "/");
+    assert_apply_patchset(patchset, pcmk_ok, ORIG_CIB);
+    pcmk__xml_free(change);
+
+    /* Deletes root element by absolute path.
+     *
+     * @FIXME This change matches the root element, and xml_apply_patchset()
+     * frees the entire document including cib. Calling assert_apply_patchset()
+     * would involve a use-after-free. We should reject changes that delete the
+     * root element as invalid. See also commit 05b10d8.
+     */
+    change = new_delete_change(patchset, "/" PCMK_XE_CIB);
+    cib = pcmk__xml_parse(ORIG_CIB);
+    assert_non_null(cib);
+    assert_int_equal(xml_apply_patchset(cib, patchset, true), pcmk_ok);
+    pcmk__xml_free(change);
+
+    // Relative paths don't match anything
+
+    // Deletes root element by relative path (no match)
+    change = new_delete_change(patchset, PCMK_XE_CIB);
+    assert_apply_patchset(patchset, pcmk_ok, ORIG_CIB);
+    pcmk__xml_free(change);
+
+    // Deletes child of root by relative path (no match)
+    change = new_delete_change(patchset, PCMK_XE_CIB "/" PCMK_XE_CONFIGURATION);
+    assert_apply_patchset(patchset, pcmk_ok, ORIG_CIB);
+    pcmk__xml_free(change);
+
+    // Abbreviated absolute paths ("//") don't match anything
+
+    // Deletes root element using abbreviated absolute path (no match)
+    change = new_delete_change(patchset, "//" PCMK_XE_CIB);
+    assert_apply_patchset(patchset, pcmk_ok, ORIG_CIB);
+    pcmk__xml_free(change);
+
+    // Deletes child of root using abbreviated absolute path (no match)
+    change = new_delete_change(patchset,
+                               "/" PCMK_XE_CIB "//" PCMK_XE_CONFIGURATION);
+    assert_apply_patchset(patchset, pcmk_ok, ORIG_CIB);
+    pcmk__xml_free(change);
+
+    /* Predicates that check non-ID attributes are ignored.
+     *
+     * @FIXME Paths containing such predicates should be rejected as invalid.
+     */
+
+    /* Deletes PCMK_XE_OP_DEFAULTS element. The PCMK_XA_ADMIN_EPOCH predicate
+     * for the PCMK_XE_CIB element (which would evaluate to false) is ignored.
+     */
+    change = new_delete_change(patchset,
+                               "/" PCMK_XE_CIB "[@" PCMK_XA_ADMIN_EPOCH "='3']"
+                               "/" PCMK_XE_CONFIGURATION
+                               "/" PCMK_XE_OP_DEFAULTS);
+    assert_apply_patchset(patchset, pcmk_ok, DELETE_VALID_WITHOUT_ID_RESULT);
+    pcmk__xml_free(change);
+
+    /* Deletes the PCMK_XE_NVPAIR element with ID
+     * OP_DEFAULTS_META_ATTR_ID(ATTR1), because it is the first PCMK_XE_NVPAIR
+     * child of the PCMK_XE_META_ATTRIBUTES element. The PCMK_XA_NAME predicate
+     * (which would match the other PCMK_XE_NVPAIR child instead) is ignored. As
+     * a result, this behaves the same as the delete_ambiguous() test.
+     */
+    new_delete_change(patchset,
+                      OP_DEFAULTS_META_XPATH "/" PCMK_XE_NVPAIR
+                      "[@" PCMK_XA_NAME "='" ATTR_NAME(ATTR2) "']");
+    assert_apply_patchset(patchset, pcmk_ok, DELETE_VALID_WITH_ID_RESULT_1);
+
+    pcmk__xml_free(patchset);
+}
+
+/*!
+ * \internal
  * \brief Apply a patchset with an invalid format
  *
  * Applying a patchset whose \c PCMK_XA_FORMAT attribute is missing, is
@@ -892,6 +1008,7 @@ PCMK__UNIT_TEST(pcmk__xml_test_setup_group, pcmk__xml_test_teardown_group,
                 cmocka_unit_test(delete_valid_with_id),
                 cmocka_unit_test(delete_ambiguous),
                 cmocka_unit_test(delete_nonexistent),
+                cmocka_unit_test(delete_malformed_path),
                 cmocka_unit_test(invalid_format),
                 cmocka_unit_test(valid_source_version),
                 cmocka_unit_test(valid_target_version),
