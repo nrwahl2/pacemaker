@@ -392,48 +392,10 @@ delete_valid_without_id(void **state)
     pcmk__xml_free(patchset);
 }
 
-// Relative to ORIG_CIB, the child of PCMK_XE_OP_DEFAULTS has been deleted
-#define DELETE_VALID_WITH_ID_RESULT         \
-    "<" PCMK_XE_CIB                         \
-    " " PCMK_XA_ADMIN_EPOCH "='2'"          \
-    " " PCMK_XA_EPOCH "='4'"                \
-    " " PCMK_XA_NUM_UPDATES "='6'>"         \
-        "<" PCMK_XE_CONFIGURATION ">"       \
-            "<" PCMK_XE_CRM_CONFIG "/>"     \
-            "<" PCMK_XE_NODES "/>"          \
-            "<" PCMK_XE_RESOURCES "/>"      \
-            "<" PCMK_XE_CONSTRAINTS "/>"    \
-            "<" PCMK_XE_RSC_DEFAULTS "/>"   \
-            "<" PCMK_XE_OP_DEFAULTS "/>"    \
-        "</" PCMK_XE_CONFIGURATION ">"      \
-        "<" PCMK_XE_STATUS "/>"             \
-    "</" PCMK_XE_CIB ">"
-
-/*!
- * \internal
- * \brief Apply a valid patchset that deletes an element using an ID
- *
- * \param[in] state  Ignored
- */
-static void
-delete_valid_with_id(void **state)
-{
-    xmlNode *patchset = new_patchset("2");
-
-    /* Deletes the PCMK_XE_META_ATTRIBUTES child of PCMK_XE_OP_DEFAULTS.
-     * OP_DEFAULTS_META_XPATH contains an ID.
-     */
-    new_delete_change(patchset, OP_DEFAULTS_META_XPATH);
-
-    assert_apply_patchset(patchset, pcmk_ok, DELETE_VALID_WITH_ID_RESULT);
-
-    pcmk__xml_free(patchset);
-}
-
 /* Relative to ORIG_CIB, the PCMK_XE_NVPAIR with ID
  * OP_DEFAULTS_META_ATTR_ID(ATTR1) has been deleted
  */
-#define DELETE_AMBIGUOUS_RESULT                                             \
+#define DELETE_VALID_WITH_ID_RESULT_1                                       \
     "<" PCMK_XE_CIB                                                         \
     " " PCMK_XA_ADMIN_EPOCH "='2'"                                          \
     " " PCMK_XA_EPOCH "='4'"                                                \
@@ -458,6 +420,67 @@ delete_valid_with_id(void **state)
         "</" PCMK_XE_CONFIGURATION ">"                                      \
         "<" PCMK_XE_STATUS "/>"                                             \
     "</" PCMK_XE_CIB ">"
+
+/* Relative to ORIG_CIB, the PCMK_XE_NVPAIR with ID
+ * OP_DEFAULTS_META_ATTR_ID(ATTR2) has been deleted
+ */
+#define DELETE_VALID_WITH_ID_RESULT_2                                       \
+    "<" PCMK_XE_CIB                                                         \
+    " " PCMK_XA_ADMIN_EPOCH "='2'"                                          \
+    " " PCMK_XA_EPOCH "='4'"                                                \
+    " " PCMK_XA_NUM_UPDATES "='6'>"                                         \
+        "<" PCMK_XE_CONFIGURATION ">"                                       \
+            "<" PCMK_XE_CRM_CONFIG "/>"                                     \
+            "<" PCMK_XE_NODES "/>"                                          \
+            "<" PCMK_XE_RESOURCES "/>"                                      \
+            "<" PCMK_XE_CONSTRAINTS "/>"                                    \
+            "<" PCMK_XE_RSC_DEFAULTS "/>"                                   \
+            "<" PCMK_XE_OP_DEFAULTS ">"                                     \
+                "<" PCMK_XE_META_ATTRIBUTES                                 \
+                " " PCMK_XA_ID "='" OP_DEFAULTS_META "'"                    \
+                ">"                                                         \
+                    "<" PCMK_XE_NVPAIR                                      \
+                    " " PCMK_XA_ID "='" OP_DEFAULTS_META_ATTR_ID(ATTR1) "'" \
+                    " " PCMK_XA_NAME "='" ATTR_NAME(ATTR1) "'"              \
+                    " " PCMK_XA_VALUE "='" ATTR_VALUE(ATTR1) "'"            \
+                    "/>"                                                    \
+                "</" PCMK_XE_META_ATTRIBUTES ">"                            \
+            "</" PCMK_XE_OP_DEFAULTS ">"                                    \
+        "</" PCMK_XE_CONFIGURATION ">"                                      \
+        "<" PCMK_XE_STATUS "/>"                                             \
+    "</" PCMK_XE_CIB ">"
+
+/*!
+ * \internal
+ * \brief Apply a valid patchset that deletes an element using an ID
+ *
+ * \param[in] state  Ignored
+ */
+static void
+delete_valid_with_id(void **state)
+{
+    xmlNode *patchset = new_patchset("2");
+    xmlNode *change = NULL;
+
+    // Deletes the PCMK_XE_NVPAIR with ID OP_DEFAULTS_META_ATTR_ID(ATTR1)
+    change = new_delete_change(patchset,
+                               OP_DEFAULTS_META_XPATH "/" PCMK_XE_NVPAIR
+                               "[@" PCMK_XA_ID "="
+                                   "'" OP_DEFAULTS_META_ATTR_ID(ATTR1) "'"
+                               "]");
+    assert_apply_patchset(patchset, pcmk_ok, DELETE_VALID_WITH_ID_RESULT_1);
+    pcmk__xml_free(change);
+
+    // Deletes the PCMK_XE_NVPAIR with ID OP_DEFAULTS_META_ATTR_ID(ATTR2)
+    new_delete_change(patchset,
+                      OP_DEFAULTS_META_XPATH "/" PCMK_XE_NVPAIR
+                      "[@" PCMK_XA_ID "="
+                           "'" OP_DEFAULTS_META_ATTR_ID(ATTR2) "'"
+                      "]");
+    assert_apply_patchset(patchset, pcmk_ok, DELETE_VALID_WITH_ID_RESULT_2);
+
+    pcmk__xml_free(patchset);
+}
 
 /*!
  * \internal
@@ -488,7 +511,7 @@ delete_ambiguous(void **state)
 
     new_delete_change(patchset, OP_DEFAULTS_META_XPATH "/" PCMK_XE_NVPAIR);
 
-    assert_apply_patchset(patchset, pcmk_ok, DELETE_AMBIGUOUS_RESULT);
+    assert_apply_patchset(patchset, pcmk_ok, DELETE_VALID_WITH_ID_RESULT_1);
 
     pcmk__xml_free(patchset);
 }
